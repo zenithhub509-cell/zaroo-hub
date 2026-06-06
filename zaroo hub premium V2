@@ -1,0 +1,1124 @@
+-- Load MacLib
+local MacLib = loadstring(game:HttpGet("https://github.com/biggaboy212/Maclib/releases/latest/download/maclib.txt"))()
+
+-- Create Window
+local Window = MacLib:Window({
+    Title = "Zaroo Hub",
+    Subtitle = "Zaroo Premium V2",
+    Size = UDim2.fromOffset(868, 650),
+    DragStyle = 1,
+    DisabledWindowControls = {},
+    ShowUserInfo = true,
+    Keybind = Enum.KeyCode.RightControl,
+    AcrylicBlur = true,
+})
+
+-- Global Settings
+local globalSettings = {
+    UIBlurToggle = Window:GlobalSetting({
+        Name = "UI Blur",
+        Default = Window:GetAcrylicBlurState(),
+        Callback = function(bool)
+            Window:SetAcrylicBlurState(bool)
+            Window:Notify({
+                Title = Window.Settings.Title,
+                Description = (bool and "Enabled" or "Disabled") .. " UI Blur",
+                Lifetime = 5
+            })
+        end,
+    }),
+    NotificationToggler = Window:GlobalSetting({
+        Name = "Notifications",
+        Default = Window:GetNotificationsState(),
+        Callback = function(bool)
+            Window:SetNotificationsState(bool)
+            Window:Notify({
+                Title = Window.Settings.Title,
+                Description = (bool and "Enabled" or "Disabled") .. " Notifications",
+                Lifetime = 5
+            })
+        end,
+    }),
+    ShowUserInfo = Window:GlobalSetting({
+        Name = "Show User Info",
+        Default = Window:GetUserInfoState(),
+        Callback = function(bool)
+            Window:SetUserInfoState(bool)
+            Window:Notify({
+                Title = Window.Settings.Title,
+                Description = (bool and "Showing" or "Redacted") .. " User Info",
+                Lifetime = 5
+            })
+        end,
+    })
+}
+
+-- Tab Groups
+local tabGroups = {
+    TabGroup1 = Window:TabGroup()
+}
+
+-- Tabs
+local tabs = {
+    Main = tabGroups.TabGroup1:Tab({ Name = "Main", Image = "rbxassetid://18821914323" }),
+    Aimbot = tabGroups.TabGroup1:Tab({ Name = "Aimbot", Image = "rbxassetid://10734950309" }),
+    ESP = tabGroups.TabGroup1:Tab({ Name = "ESP", Image = "rbxassetid://18821914323" }),
+    Chams = tabGroups.TabGroup1:Tab({ Name = "Chams", Image = "rbxassetid://10734950309" }),
+    Misc = tabGroups.TabGroup1:Tab({ Name = "Misc", Image = "rbxassetid://18821914323" }),
+    Settings = tabGroups.TabGroup1:Tab({ Name = "Settings", Image = "rbxassetid://10734950309" })
+}
+
+-- Sections
+local sections = {
+    MainLeft = tabs.Main:Section({ Side = "Left" }),
+    MainRight = tabs.Main:Section({ Side = "Right" }),
+    AimbotLeft = tabs.Aimbot:Section({ Side = "Left" }),
+    AimbotRight = tabs.Aimbot:Section({ Side = "Right" }),
+    ESPLeft = tabs.ESP:Section({ Side = "Left" }),
+    ESPRight = tabs.ESP:Section({ Side = "Right" }),
+    ChamsLeft = tabs.Chams:Section({ Side = "Left" }),
+    ChamsRight = tabs.Chams:Section({ Side = "Right" }),
+    MiscLeft = tabs.Misc:Section({ Side = "Left" }),
+    MiscRight = tabs.Misc:Section({ Side = "Right" }),
+    SettingsSection = tabs.Settings:Section({ Side = "Left" })
+}
+
+-- Variables
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+
+local aimbotEnabled = false
+local aimbotFOV = 90
+local aimbotSmoothness = 0.5
+local aimbotPart = "Head"
+local aimbotKeybind = Enum.UserInputType.MouseButton2
+local aimbotTeamCheck = false
+local aimbotWallCheck = false
+local aimbotVisibleCheck = false
+local aimbotPrediction = false
+local aimbotPredictionAmount = 0.1
+
+local espEnabled = false
+local espTeamCheck = false
+local espBoxes = false
+local espBoxColor = Color3.fromRGB(255, 0, 0)
+local espBoxThickness = 1
+local espNames = false
+local espNameColor = Color3.fromRGB(255, 255, 255)
+local espHealth = false
+local espHealthColor = Color3.fromRGB(0, 255, 0)
+local espDistance = false
+local espDistanceColor = Color3.fromRGB(255, 255, 255)
+local espTracer = false
+local espTracerColor = Color3.fromRGB(255, 0, 0)
+local espTracerOrigin = "Bottom"
+local espChams = false
+local espChamsColor = Color3.fromRGB(0, 255, 255)
+local espChamsTransparency = 0.5
+
+local chamsEnabled = false
+local chamsColor = Color3.fromRGB(0, 255, 0)
+local chamsTransparency = 0.3
+local chamsTeamCheck = false
+local chamsVisibleColor = Color3.fromRGB(0, 255, 0)
+local chamsInvisibleColor = Color3.fromRGB(255, 0, 0)
+
+local flyEnabled = false
+local speedEnabled = false
+local speedAmount = 16
+local jumpEnabled = false
+local jumpAmount = 50
+local noclipEnabled = false
+local infiniteJump = false
+local walkSpeed = 16
+local jumpPower = 50
+
+local fovCircle = nil
+local espObjects = {}
+local chamsObjects = {}
+
+-- Helper Functions
+local function IsPlayerVisible(player)
+    if not player or player == LocalPlayer then return false end
+    local character = player.Character
+    if not character then return false end
+    local head = character:FindFirstChild("Head")
+    if not head then return false end
+    
+    local ray = Ray.new(Camera.CFrame.Position, (head.Position - Camera.CFrame.Position).Unit * 500)
+    local hit, position = workspace:FindPartOnRayWithIgnoreList(ray, {LocalPlayer.Character, Camera})
+    
+    return hit == nil or hit:IsDescendantOf(character)
+end
+
+local function IsPlayerOnScreen(player)
+    if not player or player == LocalPlayer then return false end
+    local character = player.Character
+    if not character then return false end
+    local head = character:FindFirstChild("Head")
+    if not head then return false end
+    
+    local screenPos, onScreen = Camera:WorldToViewportPoint(head.Position)
+    return onScreen
+end
+
+local function GetClosestPlayerToMouse()
+    local closestPlayer = nil
+    local shortestDistance = math.huge
+    local mousePos = UserInputService:GetMouseLocation()
+    
+    for _, player in pairs(Players:GetPlayers()) do
+        if player == LocalPlayer then continue end
+        if aimbotTeamCheck and player.Team == LocalPlayer.Team then continue end
+        if aimbotWallCheck and not IsPlayerVisible(player) then continue end
+        if aimbotVisibleCheck and not IsPlayerOnScreen(player) then continue end
+        
+        local character = player.Character
+        if not character then continue end
+        local part = character:FindFirstChild(aimbotPart)
+        if not part then continue end
+        
+        local screenPos, onScreen = Camera:WorldToViewportPoint(part.Position)
+        if not onScreen then continue end
+        
+        local distance = (Vector2.new(screenPos.X, screenPos.Y) - mousePos).Magnitude
+        if distance < shortestDistance and distance < aimbotFOV then
+            shortestDistance = distance
+            closestPlayer = player
+        end
+    end
+    
+    return closestPlayer
+end
+
+local function CreateFOVCircle()
+    if fovCircle then
+        fovCircle:Destroy()
+    end
+    
+    fovCircle = Drawing.new("Circle")
+    fovCircle.Visible = false
+    fovCircle.Radius = aimbotFOV
+    fovCircle.Thickness = 1
+    fovCircle.Color = Color3.fromRGB(255, 255, 255)
+    fovCircle.Filled = false
+end
+
+local function UpdateFOVCircle()
+    if not fovCircle then return end
+    fovCircle.Visible = aimbotEnabled
+    fovCircle.Radius = aimbotFOV
+    fovCircle.Position = UserInputService:GetMouseLocation()
+end
+
+local function CreateESP(player)
+    if espObjects[player] then return end
+    
+    local esp = {
+        Box = Drawing.new("Square"),
+        Name = Drawing.new("Text"),
+        Health = Drawing.new("Text"),
+        Distance = Drawing.new("Text"),
+        Tracer = Drawing.new("Line"),
+        Chams = nil
+    }
+    
+    esp.Box.Visible = false
+    esp.Box.Color = espBoxColor
+    esp.Box.Thickness = espBoxThickness
+    
+    esp.Name.Visible = false
+    esp.Name.Color = espNameColor
+    esp.Name.Size = 14
+    esp.Name.Center = true
+    esp.Name.Outline = true
+    
+    esp.Health.Visible = false
+    esp.Health.Color = espHealthColor
+    esp.Health.Size = 12
+    esp.Health.Outline = true
+    
+    esp.Distance.Visible = false
+    esp.Distance.Color = espDistanceColor
+    esp.Distance.Size = 12
+    esp.Distance.Outline = true
+    
+    esp.Tracer.Visible = false
+    esp.Tracer.Color = espTracerColor
+    esp.Tracer.Thickness = 1
+    
+    espObjects[player] = esp
+end
+
+local function UpdateESP(player)
+    local esp = espObjects[player]
+    if not esp then return end
+    
+    local character = player.Character
+    if not character then
+        esp.Box.Visible = false
+        esp.Name.Visible = false
+        esp.Health.Visible = false
+        esp.Distance.Visible = false
+        esp.Tracer.Visible = false
+        return
+    end
+    
+    local humanoid = character:FindFirstChild("Humanoid")
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    local head = character:FindFirstChild("Head")
+    
+    if not humanoid or not rootPart or not head then
+        esp.Box.Visible = false
+        esp.Name.Visible = false
+        esp.Health.Visible = false
+        esp.Distance.Visible = false
+        esp.Tracer.Visible = false
+        return
+    end
+    
+    local headPos, headOnScreen = Camera:WorldToViewportPoint(head.Position)
+    local rootPos, rootOnScreen = Camera:WorldToViewportPoint(rootPart.Position)
+    
+    if not headOnScreen and not rootOnScreen then
+        esp.Box.Visible = false
+        esp.Name.Visible = false
+        esp.Health.Visible = false
+        esp.Distance.Visible = false
+        esp.Tracer.Visible = false
+        return
+    end
+    
+    local boxHeight = math.abs(headPos.Y - rootPos.Y) * 1.5
+    local boxWidth = boxHeight * 0.6
+    local boxPos = Vector2.new(rootPos.X - boxWidth / 2, rootPos.Y - boxHeight * 0.2)
+    
+    if espBoxes then
+        esp.Box.Visible = true
+        esp.Box.Size = Vector2.new(boxWidth, boxHeight)
+        esp.Box.Position = boxPos
+        esp.Box.Color = espBoxColor
+        esp.Box.Thickness = espBoxThickness
+    else
+        esp.Box.Visible = false
+    end
+    
+    if espNames then
+        esp.Name.Visible = true
+        esp.Name.Position = Vector2.new(rootPos.X, rootPos.Y - boxHeight - 20)
+        esp.Name.Text = player.Name
+        esp.Name.Color = espNameColor
+    else
+        esp.Name.Visible = false
+    end
+    
+    if espHealth then
+        esp.Health.Visible = true
+        esp.Health.Position = Vector2.new(rootPos.X, rootPos.Y - boxHeight - 5)
+        esp.Health.Text = math.floor(humanoid.Health) .. "/" .. math.floor(humanoid.MaxHealth)
+        esp.Health.Color = espHealthColor
+    else
+        esp.Health.Visible = false
+    end
+    
+    if espDistance then
+        local distance = (rootPart.Position - LocalPlayer.Character.HumanoidRootPart.Position).Magnitude
+        esp.Distance.Visible = true
+        esp.Distance.Position = Vector2.new(rootPos.X, rootPos.Y + boxHeight + 5)
+        esp.Distance.Text = math.floor(distance) .. " studs"
+        esp.Distance.Color = espDistanceColor
+    else
+        esp.Distance.Visible = false
+    end
+    
+    if espTracer then
+        esp.Tracer.Visible = true
+        local screenSize = Camera.ViewportSize
+        local originPos = Vector2.new(screenSize.X / 2, screenSize.Y)
+        if espTracerOrigin == "Center" then
+            originPos = Vector2.new(screenSize.X / 2, screenSize.Y / 2)
+        end
+        esp.Tracer.From = originPos
+        esp.Tracer.To = Vector2.new(rootPos.X, rootPos.Y)
+        esp.Tracer.Color = espTracerColor
+    else
+        esp.Tracer.Visible = false
+    end
+end
+
+local function CreateChams(player)
+    if chamsObjects[player] then return end
+    
+    local character = player.Character
+    if not character then return end
+    
+    local chams = {}
+    
+    for _, part in pairs(character:GetChildren()) do
+        if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+            local highlight = Instance.new("Highlight")
+            highlight.Name = "ZarooChams"
+            highlight.Adornee = part
+            highlight.FillColor = chamsColor
+            highlight.FillTransparency = chamsTransparency
+            highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+            highlight.OutlineTransparency = 1
+            highlight.Parent = part
+            
+            table.insert(chams, highlight)
+        end
+    end
+    
+    chamsObjects[player] = chams
+end
+
+local function UpdateChams(player)
+    local chams = chamsObjects[player]
+    if not chams then return end
+    
+    local character = player.Character
+    if not character then return end
+    
+    local humanoid = character:FindFirstChild("Humanoid")
+    if not humanoid then return end
+    
+    local isVisible = IsPlayerVisible(player)
+    
+    for _, highlight in pairs(chams) do
+        if highlight and highlight.Parent then
+            if isVisible then
+                highlight.FillColor = chamsVisibleColor
+            else
+                highlight.FillColor = chamsInvisibleColor
+            end
+        end
+    end
+end
+
+local function RemoveChams(player)
+    local chams = chamsObjects[player]
+    if not chams then return end
+    
+    for _, highlight in pairs(chams) do
+        if highlight then
+            highlight:Destroy()
+        end
+    end
+    
+    chamsObjects[player] = nil
+end
+
+local function RemoveAllChams()
+    for player, _ in pairs(chamsObjects) do
+        RemoveChams(player)
+    end
+end
+
+local function ClearESP()
+    for player, esp in pairs(espObjects) do
+        if esp.Box then esp.Box:Destroy() end
+        if esp.Name then esp.Name:Destroy() end
+        if esp.Health then esp.Health:Destroy() end
+        if esp.Distance then esp.Distance:Destroy() end
+        if esp.Tracer then esp.Tracer:Destroy() end
+    end
+    espObjects = {}
+end
+
+-- Initialize
+CreateFOVCircle()
+
+-- Aimbot Tab
+sections.AimbotLeft:Header({
+    Name = "Aimbot Settings"
+})
+
+sections.AimbotLeft:Toggle({
+    Name = "Enable Aimbot",
+    Default = false,
+    Callback = function(value)
+        aimbotEnabled = value
+        Window:Notify({
+            Title = "Zaroo Hub",
+            Description = (value and "Enabled" or "Disabled") .. " Aimbot",
+            Lifetime = 3
+        })
+    end,
+}, "AimbotToggle")
+
+sections.AimbotLeft:Slider({
+    Name = "FOV",
+    Default = 90,
+    Minimum = 10,
+    Maximum = 360,
+    DisplayMethod = "Value",
+    Precision = 0,
+    Callback = function(Value)
+        aimbotFOV = Value
+        UpdateFOVCircle()
+    end
+}, "AimbotFOV")
+
+sections.AimbotLeft:Slider({
+    Name = "Smoothness",
+    Default = 0.5,
+    Minimum = 0.1,
+    Maximum = 1,
+    DisplayMethod = "Percent",
+    Precision = 1,
+    Callback = function(Value)
+        aimbotSmoothness = Value
+    end
+}, "AimbotSmoothness")
+
+sections.AimbotLeft:Dropdown({
+    Name = "Aimbot Part",
+    Multi = false,
+    Required = true,
+    Options = {"Head", "Torso", "HumanoidRootPart"},
+    Default = 1,
+    Callback = function(Value)
+        aimbotPart = Value
+    end,
+}, "AimbotPart")
+
+sections.AimbotRight:Header({
+    Name = "Aimbot Options"
+})
+
+sections.AimbotRight:Toggle({
+    Name = "Team Check",
+    Default = false,
+    Callback = function(value)
+        aimbotTeamCheck = value
+    end,
+}, "AimbotTeamCheck")
+
+sections.AimbotRight:Toggle({
+    Name = "Wall Check",
+    Default = false,
+    Callback = function(value)
+        aimbotWallCheck = value
+    end,
+}, "AimbotWallCheck")
+
+sections.AimbotRight:Toggle({
+    Name = "Visible Check",
+    Default = false,
+    Callback = function(value)
+        aimbotVisibleCheck = value
+    end,
+}, "AimbotVisibleCheck")
+
+sections.AimbotRight:Toggle({
+    Name = "Prediction",
+    Default = false,
+    Callback = function(value)
+        aimbotPrediction = value
+    end,
+}, "AimbotPrediction")
+
+sections.AimbotRight:Slider({
+    Name = "Prediction Amount",
+    Default = 0.1,
+    Minimum = 0.01,
+    Maximum = 0.5,
+    DisplayMethod = "Value",
+    Precision = 2,
+    Callback = function(Value)
+        aimbotPredictionAmount = Value
+    end
+}, "AimbotPredictionAmount")
+
+-- ESP Tab
+sections.ESPLeft:Header({
+    Name = "ESP Settings"
+})
+
+sections.ESPLeft:Toggle({
+    Name = "Enable ESP",
+    Default = false,
+    Callback = function(value)
+        espEnabled = value
+        if not value then
+            ClearESP()
+        end
+        Window:Notify({
+            Title = "Zaroo Hub",
+            Description = (value and "Enabled" or "Disabled") .. " ESP",
+            Lifetime = 3
+        })
+    end,
+}, "ESPToggle")
+
+sections.ESPLeft:Toggle({
+    Name = "Team Check",
+    Default = false,
+    Callback = function(value)
+        espTeamCheck = value
+    end,
+}, "ESPTeamCheck")
+
+sections.ESPLeft:Toggle({
+    Name = "Boxes",
+    Default = false,
+    Callback = function(value)
+        espBoxes = value
+    end,
+}, "ESPBoxes")
+
+sections.ESPLeft:Colorpicker({
+    Name = "Box Color",
+    Default = Color3.fromRGB(255, 0, 0),
+    Callback = function(color)
+        espBoxColor = color
+    end,
+}, "ESPBoxColor")
+
+sections.ESPLeft:Slider({
+    Name = "Box Thickness",
+    Default = 1,
+    Minimum = 1,
+    Maximum = 5,
+    DisplayMethod = "Value",
+    Precision = 0,
+    Callback = function(Value)
+        espBoxThickness = Value
+    end
+}, "ESPBoxThickness")
+
+sections.ESPLeft:Toggle({
+    Name = "Names",
+    Default = false,
+    Callback = function(value)
+        espNames = value
+    end,
+}, "ESPNames")
+
+sections.ESPLeft:Colorpicker({
+    Name = "Name Color",
+    Default = Color3.fromRGB(255, 255, 255),
+    Callback = function(color)
+        espNameColor = color
+    end,
+}, "ESPNameColor")
+
+sections.ESPRight:Header({
+    Name = "ESP Options"
+})
+
+sections.ESPRight:Toggle({
+    Name = "Health",
+    Default = false,
+    Callback = function(value)
+        espHealth = value
+    end,
+}, "ESPHealth")
+
+sections.ESPRight:Colorpicker({
+    Name = "Health Color",
+    Default = Color3.fromRGB(0, 255, 0),
+    Callback = function(color)
+        espHealthColor = color
+    end,
+}, "ESPHealthColor")
+
+sections.ESPRight:Toggle({
+    Name = "Distance",
+    Default = false,
+    Callback = function(value)
+        espDistance = value
+    end,
+}, "ESPDistance")
+
+sections.ESPRight:Colorpicker({
+    Name = "Distance Color",
+    Default = Color3.fromRGB(255, 255, 255),
+    Callback = function(color)
+        espDistanceColor = color
+    end,
+}, "ESPDistanceColor")
+
+sections.ESPRight:Toggle({
+    Name = "Tracer",
+    Default = false,
+    Callback = function(value)
+        espTracer = value
+    end,
+}, "ESPTracer")
+
+sections.ESPRight:Colorpicker({
+    Name = "Tracer Color",
+    Default = Color3.fromRGB(255, 0, 0),
+    Callback = function(color)
+        espTracerColor = color
+    end,
+}, "ESPTracerColor")
+
+sections.ESPRight:Dropdown({
+    Name = "Tracer Origin",
+    Multi = false,
+    Required = true,
+    Options = {"Bottom", "Center"},
+    Default = 1,
+    Callback = function(Value)
+        espTracerOrigin = Value
+    end,
+}, "ESPTracerOrigin")
+
+-- Chams Tab
+sections.ChamsLeft:Header({
+    Name = "Chams Settings"
+})
+
+sections.ChamsLeft:Toggle({
+    Name = "Enable Chams",
+    Default = false,
+    Callback = function(value)
+        chamsEnabled = value
+        if not value then
+            RemoveAllChams()
+        end
+        Window:Notify({
+            Title = "Zaroo Hub",
+            Description = (value and "Enabled" or "Disabled") .. " Chams",
+            Lifetime = 3
+        })
+    end,
+}, "ChamsToggle")
+
+sections.ChamsLeft:Colorpicker({
+    Name = "Visible Color",
+    Default = Color3.fromRGB(0, 255, 0),
+    Callback = function(color)
+        chamsVisibleColor = color
+    end,
+}, "ChamsVisibleColor")
+
+sections.ChamsLeft:Colorpicker({
+    Name = "Invisible Color",
+    Default = Color3.fromRGB(255, 0, 0),
+    Callback = function(color)
+        chamsInvisibleColor = color
+    end,
+}, "ChamsInvisibleColor")
+
+sections.ChamsLeft:Slider({
+    Name = "Transparency",
+    Default = 0.3,
+    Minimum = 0,
+    Maximum = 1,
+    DisplayMethod = "Percent",
+    Precision = 1,
+    Callback = function(Value)
+        chamsTransparency = Value
+    end
+}, "ChamsTransparency")
+
+sections.ChamsRight:Header({
+    Name = "Chams Options"
+})
+
+sections.ChamsRight:Toggle({
+    Name = "Team Check",
+    Default = false,
+    Callback = function(value)
+        chamsTeamCheck = value
+    end,
+}, "ChamsTeamCheck")
+
+-- Misc Tab
+sections.MiscLeft:Header({
+    Name = "Movement"
+})
+
+sections.MiscLeft:Toggle({
+    Name = "Fly",
+    Default = false,
+    Callback = function(value)
+        flyEnabled = value
+        Window:Notify({
+            Title = "Zaroo Hub",
+            Description = (value and "Enabled" or "Disabled") .. " Fly",
+            Lifetime = 3
+        })
+    end,
+}, "FlyToggle")
+
+sections.MiscLeft:Toggle({
+    Name = "Speed",
+    Default = false,
+    Callback = function(value)
+        speedEnabled = value
+        if value then
+            LocalPlayer.Character.Humanoid.WalkSpeed = speedAmount
+        else
+            LocalPlayer.Character.Humanoid.WalkSpeed = walkSpeed
+        end
+        Window:Notify({
+            Title = "Zaroo Hub",
+            Description = (value and "Enabled" or "Disabled") .. " Speed",
+            Lifetime = 3
+        })
+    end,
+}, "SpeedToggle")
+
+sections.MiscLeft:Slider({
+    Name = "Speed Amount",
+    Default = 16,
+    Minimum = 16,
+    Maximum = 200,
+    DisplayMethod = "Value",
+    Precision = 0,
+    Callback = function(Value)
+        speedAmount = Value
+        if speedEnabled then
+            LocalPlayer.Character.Humanoid.WalkSpeed = speedAmount
+        end
+    end
+}, "SpeedAmount")
+
+sections.MiscLeft:Toggle({
+    Name = "Jump Power",
+    Default = false,
+    Callback = function(value)
+        jumpEnabled = value
+        if value then
+            LocalPlayer.Character.Humanoid.JumpPower = jumpAmount
+        else
+            LocalPlayer.Character.Humanoid.JumpPower = jumpPower
+        end
+        Window:Notify({
+            Title = "Zaroo Hub",
+            Description = (value and "Enabled" or "Disabled") .. " Jump Power",
+            Lifetime = 3
+        })
+    end,
+}, "JumpToggle")
+
+sections.MiscLeft:Slider({
+    Name = "Jump Amount",
+    Default = 50,
+    Minimum = 50,
+    Maximum = 500,
+    DisplayMethod = "Value",
+    Precision = 0,
+    Callback = function(Value)
+        jumpAmount = Value
+        if jumpEnabled then
+            LocalPlayer.Character.Humanoid.JumpPower = jumpAmount
+        end
+    end
+}, "JumpAmount")
+
+sections.MiscRight:Header({
+    Name = "Other"
+})
+
+sections.MiscRight:Toggle({
+    Name = "Noclip",
+    Default = false,
+    Callback = function(value)
+        noclipEnabled = value
+        Window:Notify({
+            Title = "Zaroo Hub",
+            Description = (value and "Enabled" or "Disabled") .. " Noclip",
+            Lifetime = 3
+        })
+    end,
+}, "NoclipToggle")
+
+sections.MiscRight:Toggle({
+    Name = "Infinite Jump",
+    Default = false,
+    Callback = function(value)
+        infiniteJump = value
+        Window:Notify({
+            Title = "Zaroo Hub",
+            Description = (value and "Enabled" or "Disabled") .. " Infinite Jump",
+            Lifetime = 3
+        })
+    end,
+}, "InfiniteJumpToggle")
+
+sections.MiscRight:Button({
+    Name = "Reset Character",
+    Callback = function()
+        LocalPlayer.Character.Humanoid.Health = 0
+        Window:Notify({
+            Title = "Zaroo Hub",
+            Description = "Character Reset",
+            Lifetime = 3
+        })
+    end,
+})
+
+sections.MiscRight:Button({
+    Name = "Rejoin Game",
+    Callback = function()
+        game:GetService("TeleportService"):Teleport(game.PlaceId, LocalPlayer)
+    end,
+})
+
+-- Settings Tab
+tabs.Settings:InsertConfigSection("Left")
+
+sections.SettingsSection:Button({
+    Name = "Destroy UI",
+    Callback = function()
+        ClearESP()
+        RemoveAllChams()
+        if fovCircle then
+            fovCircle:Destroy()
+        end
+        Window:Destroy()
+    end,
+})
+
+-- Main Tab
+sections.MainLeft:Header({
+    Name = "Zaroo Hub v1.0"
+})
+
+sections.MainLeft:Paragraph({
+    Header = "Welcome to Zaroo Hub!",
+    Body = "This hub features Aimbot, ESP, Chams, and many more features to enhance your gaming experience."
+})
+
+sections.MainLeft:Label({
+    Text = "Select a tab to get started!"
+})
+
+sections.MainLeft:Button({
+    Name = "Toggle All Features",
+    Callback = function()
+        local features = {
+            aimbotEnabled,
+            espEnabled,
+            chamsEnabled,
+            flyEnabled,
+            speedEnabled,
+            jumpEnabled,
+            noclipEnabled,
+            infiniteJump
+        }
+        
+        local allEnabled = true
+        for _, feature in pairs(features) do
+            if not feature then
+                allEnabled = false
+                break
+            end
+        end
+        
+        if allEnabled then
+            -- Disable all
+            aimbotEnabled = false
+            espEnabled = false
+            chamsEnabled = false
+            flyEnabled = false
+            speedEnabled = false
+            jumpEnabled = false
+            noclipEnabled = false
+            infiniteJump = false
+            Window:Notify({
+                Title = "Zaroo Hub",
+                Description = "Disabled all features",
+                Lifetime = 3
+            })
+        else
+            -- Enable all
+            aimbotEnabled = true
+            espEnabled = true
+            chamsEnabled = true
+            flyEnabled = true
+            speedEnabled = true
+            jumpEnabled = true
+            noclipEnabled = true
+            infiniteJump = true
+            Window:Notify({
+                Title = "Zaroo Hub",
+                Description = "Enabled all features",
+                Lifetime = 3
+            })
+        end
+    end,
+})
+
+-- Aimbot Loop
+RunService.RenderStepped:Connect(function()
+    UpdateFOVCircle()
+    
+    if aimbotEnabled then
+        local target = GetClosestPlayerToMouse()
+        
+        if target then
+            local character = target.Character
+            if character then
+                local part = character:FindFirstChild(aimbotPart)
+                if part then
+                    local targetPos = part.Position
+                    
+                    if aimbotPrediction then
+                        local velocity = character:FindFirstChild("HumanoidRootPart")
+                        if velocity then
+                            targetPos = targetPos + velocity.Velocity * aimbotPredictionAmount
+                        end
+                    end
+                    
+                    local lookAt = CFrame.lookAt(Camera.CFrame.Position, targetPos)
+                    Camera.CFrame = Camera.CFrame:Lerp(lookAt, aimbotSmoothness)
+                end
+            end
+        end
+    end
+end)
+
+-- ESP Loop
+RunService.RenderStepped:Connect(function()
+    if espEnabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then
+                if espTeamCheck and player.Team == LocalPlayer.Team then
+                    if espObjects[player] then
+                        espObjects[player].Box.Visible = false
+                        espObjects[player].Name.Visible = false
+                        espObjects[player].Health.Visible = false
+                        espObjects[player].Distance.Visible = false
+                        espObjects[player].Tracer.Visible = false
+                    end
+                    continue
+                end
+                
+                if not espObjects[player] then
+                    CreateESP(player)
+                end
+                
+                UpdateESP(player)
+            end
+        end
+    end
+end)
+
+-- Chams Loop
+RunService.Heartbeat:Connect(function()
+    if chamsEnabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then
+                if chamsTeamCheck and player.Team == LocalPlayer.Team then
+                    RemoveChams(player)
+                    continue
+                end
+                
+                if not chamsObjects[player] then
+                    CreateChams(player)
+                end
+                
+                UpdateChams(player)
+            end
+        end
+    end
+end)
+
+-- Player Added/Removed
+Players.PlayerAdded:Connect(function(player)
+    player.CharacterAdded:Connect(function()
+        if espEnabled then
+            CreateESP(player)
+        end
+        if chamsEnabled then
+            CreateChams(player)
+        end
+    end)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    if espObjects[player] then
+        espObjects[player].Box:Destroy()
+        espObjects[player].Name:Destroy()
+        espObjects[player].Health:Destroy()
+        espObjects[player].Distance:Destroy()
+        espObjects[player].Tracer:Destroy()
+        espObjects[player] = nil
+    end
+    RemoveChams(player)
+end)
+
+-- Fly
+RunService.Heartbeat:Connect(function()
+    if flyEnabled and LocalPlayer.Character then
+        local humanoid = LocalPlayer.Character:FindFirstChild("Humanoid")
+        local rootPart = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        
+        if humanoid and rootPart then
+            humanoid.PlatformStand = true
+            
+            local moveDirection = Vector3.new()
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+                moveDirection = moveDirection + Camera.CFrame.LookVector
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+                moveDirection = moveDirection - Camera.CFrame.LookVector
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+                moveDirection = moveDirection - Camera.CFrame.RightVector
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+                moveDirection = moveDirection + Camera.CFrame.RightVector
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                moveDirection = moveDirection + Vector3.new(0, 1, 0)
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+                moveDirection = moveDirection - Vector3.new(0, 1, 0)
+            end
+            
+            if moveDirection.Magnitude > 0 then
+                rootPart.Velocity = moveDirection.Unit * 50
+            else
+                rootPart.Velocity = Vector3.new(0, 0, 0)
+            end
+        end
+    end
+end)
+
+-- Noclip
+RunService.Stepped:Connect(function()
+    if noclipEnabled and LocalPlayer.Character then
+        for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end
+end)
+
+-- Infinite Jump
+UserInputService.JumpRequest:Connect(function()
+    if infiniteJump and LocalPlayer.Character then
+        local humanoid = LocalPlayer.Character:FindFirstChild("Humanoid")
+        if humanoid then
+            humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+    end
+end)
+
+-- Initialize
+MacLib:SetFolder("ZarooHub")
+tabs.Main:Select()
+MacLib:LoadAutoLoadConfig()
+
+-- Cleanup
+Window.onUnloaded(function()
+    ClearESP()
+    RemoveAllChams()
+    if fovCircle then
+        fovCircle:Destroy()
+    end
+    print("Zaroo Hub Unloaded!")
+end)
+
+print("Zaroo Hub Loaded Successfully!")
